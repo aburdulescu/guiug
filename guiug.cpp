@@ -218,6 +218,7 @@ int main(int argc, char** argv)
         img_tex = texture_create(img_w, img_h);
     }
     bool img_negate = false;
+    bool img_greyscale = false;
     int img_brightness = 0;
 
     // Main loop
@@ -265,6 +266,7 @@ int main(int argc, char** argv)
             ImGui::Begin("image");
 
             ImGui::Checkbox("Negate", &img_negate);
+            ImGui::Checkbox("Greyscale", &img_greyscale);
             ImGui::InputInt("Brightness", &img_brightness);
 
             if (img_negate) {
@@ -275,6 +277,20 @@ int main(int argc, char** argv)
                         dst[0] = clamp8(255 - src[0] + img_brightness);
                         dst[1] = clamp8(255 - src[1] + img_brightness);
                         dst[2] = clamp8(255 - src[2] + img_brightness);
+                        dst[3] = src[3];
+                        src += 4;
+                        dst += 4;
+                    }
+                }
+            } else if (img_greyscale) {
+                for (int y = 0; y < img_h; y++) {
+                    u8* src = img_src + y * img_stride;
+                    u8* dst = img_dst + y * img_stride;
+                    for (int x = 0; x < img_w; x++) {
+                        u8 v = clamp8(0.2126*src[0] + 0.7152*src[1] + 0.7220*src[2] + img_brightness);
+                        dst[0] = v;
+                        dst[1] = v;
+                        dst[2] = v;
                         dst[3] = src[3];
                         src += 4;
                         dst += 4;
