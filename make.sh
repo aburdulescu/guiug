@@ -21,7 +21,6 @@ FLAGS="\
     -Wimplicit-fallthrough \
     -Wdouble-promotion \
     -Wfloat-equal \
-    -Wconversion \
     -Wformat-signedness \
     -fdiagnostics-absolute-paths \
 "

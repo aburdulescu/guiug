@@ -27,6 +27,9 @@
 
 #include <GLFW/glfw3.h> // Will drag system OpenGL headers
 
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
+
 using u8  = uint8_t;
 using u16 = uint16_t;
 using u32 = uint32_t;
@@ -111,8 +114,13 @@ void texture_update(GLuint tex, const uint8_t* rgba, int width, int height)
 }
 
 // Main code
-int main(int, char**)
+int main(int argc, char** argv)
 {
+    const char* img_file = nullptr;
+    if (argc > 1) {
+        img_file = argv[1];
+    }
+
     glfwSetErrorCallback(glfw_error_callback);
     if (!glfwInit()) return 1;
 
@@ -173,6 +181,7 @@ int main(int, char**)
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init(glsl_version);
 
+
     // Our state
     constexpr int w = 1000;
     constexpr int h = 700;
@@ -183,6 +192,24 @@ int main(int, char**)
     int input_b = 0;
     u8* buf = (u8*)malloc(stride * h);
     GLuint texture = texture_create(w, h);
+
+    int img_w = 0;
+    int img_h = 0;
+    int img_n = 0;
+    int img_stride = 0;
+    u8* img_src = nullptr;
+    u8* img_dst = nullptr;
+    GLuint img_tex = 0;
+    if (img_file) {
+        // force RGBA
+        img_src = stbi_load(img_file, &img_w, &img_h, &img_n, 4);
+        assert(img_src);
+        assert(img_n == 4);
+        img_stride = img_w * img_n;
+        img_dst = (u8*)malloc(img_w * img_h * img_n);
+        img_tex = texture_create(img_w, img_h);
+    }
+    bool img_negate = false;
 
     // Main loop
     while (!glfwWindowShouldClose(window))
@@ -224,6 +251,36 @@ int main(int, char**)
             ImGui::End();
         }
 
+        if (img_src)
+        {
+            ImGui::Begin("image");
+
+            ImGui::Checkbox("Negate", &img_negate);
+
+            if (img_negate) {
+                for (int y = 0; y < img_h; y++) {
+                    u8* src = img_src + y * img_stride;
+                    u8* dst = img_dst + y * img_stride;
+                    for (int x = 0; x < img_w; x++) {
+                        dst[0] = (u8)(255 - src[0]);
+                        dst[1] = (u8)(255 - src[1]);
+                        dst[2] = (u8)(255 - src[2]);
+                        dst[3] = src[0];
+                        src += 4;
+                        dst += 4;
+                    }
+                }
+
+                texture_update(img_tex, img_dst, img_w, img_h);
+            } else {
+                texture_update(img_tex, img_src, img_w, img_h);
+            }
+
+            ImGui::Image((ImTextureID)(intptr_t)img_tex, ImVec2(img_w, img_h));
+
+            ImGui::End();
+        }
+
         // Rendering
         ImGui::Render();
         int display_w, display_h;
@@ -235,8 +292,6 @@ int main(int, char**)
 
         glfwSwapBuffers(window);
     }
-
-    glDeleteTextures(1, &texture);
 
     // Cleanup
     ImGui_ImplOpenGL3_Shutdown();
