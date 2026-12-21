@@ -13,10 +13,6 @@
 #include <stddef.h>
 #include <string.h>
 #include <inttypes.h>
-#include <time.h>
-#include <pthread.h>
-#include <dirent.h>
-#include <sys/stat.h>
 
 #include <type_traits>
 
@@ -39,7 +35,6 @@ using i8  = int8_t;
 using i16 = int16_t;
 using i32 = int32_t;
 using i64 = int64_t;
-
 
 static
 void glfw_error_callback(int error, const char* description)
@@ -183,7 +178,9 @@ int main(int, char**)
     constexpr int h = 700;
     constexpr int stride = w * 4;
     bool show_demo = true;
-    float color[3] = { 0.2f, 0.4f, 0.8f };
+    int input_r = 128;
+    int input_g = 0;
+    int input_b = 0;
     u8* buf = (u8*)malloc(stride * h);
     GLuint texture = texture_create(w, h);
 
@@ -207,18 +204,15 @@ int main(int, char**)
         {
             ImGui::Begin("sample");
 
-            ImGui::ColorEdit3("color", color);
-
-            const u32 r = (u32)(color[0] * 255.0f);
-            const u32 g = (u32)(color[1] * 255.0f);
-            const u32 b = (u32)(color[2] * 255.0f);
-            const u32 pixel = (255u << 24) | (b << 16) | (g << 8) | r;
+            ImGui::SliderInt("R", &input_r, 0, 255);
+            ImGui::SliderInt("G", &input_g, 0, 255);
+            ImGui::SliderInt("B", &input_b, 0, 255);
 
             u8* row = buf;
             for (int y = 0; y < h; y++) {
                 u32* px = (u32*)row;
                 for (int x = 0; x < w; x++) {
-                    *px++ = pixel;
+                    *px++ = (255u << 24) | ((u32)input_b << 16) | ((u32)input_g << 8) | (u32)input_r;
                 }
                 row += stride;
             }
