@@ -91,9 +91,6 @@ struct Array {
 };
 
 static
-uint8_t clamp8(int v) { return v < 0 ? 0 : (v > 255 ? 255 : (u8)v); }
-
-static
 GLuint texture_create(int width, int height)
 {
     GLuint tex = 0;
@@ -185,10 +182,10 @@ int main(int, char**)
     constexpr int w = 1000;
     constexpr int h = 700;
     constexpr int stride = w * 4;
+    bool show_demo = true;
+    float color[3] = { 0.2f, 0.4f, 0.8f };
     u8* buf = (u8*)malloc(stride * h);
     GLuint texture = texture_create(w, h);
-
-    bool show_demo = true;
 
     // Main loop
     while (!glfwWindowShouldClose(window))
@@ -208,21 +205,28 @@ int main(int, char**)
         ImGui::ShowDemoWindow(&show_demo);
 
         {
+            ImGui::Begin("sample");
+
+            ImGui::ColorEdit3("color", color);
+
+            const u32 r = (u32)(color[0] * 255.0f);
+            const u32 g = (u32)(color[1] * 255.0f);
+            const u32 b = (u32)(color[2] * 255.0f);
+            const u32 pixel = (255u << 24) | (b << 16) | (g << 8) | r;
+
             u8* row = buf;
             for (int y = 0; y < h; y++) {
-                u8* px = row;
+                u32* px = (u32*)row;
                 for (int x = 0; x < w; x++) {
-                    *px++ = clamp8(x%y);
-                    *px++ = clamp8(x);
-                    *px++ = clamp8(x*y);
-                    *px++ = 255;
+                    *px++ = pixel;
                 }
                 row += stride;
             }
+
             texture_update(texture, buf, w, h);
 
-            ImGui::Begin("sample");
             ImGui::Image((ImTextureID)(intptr_t)texture, ImVec2(w, h));
+
             ImGui::End();
         }
 
