@@ -239,6 +239,12 @@ int main(int argc, char** argv)
         ImGui::ShowDemoWindow(&show_demo);
 
         {
+            ImGui::Begin("debug");
+            ImGui::Text("%.3f ms/frame %.2f FPS", (double)(1000.0f / io.Framerate), (double)io.Framerate);
+            ImGui::End();
+        }
+
+        {
             ImGui::Begin("sample");
 
             ImGui::SliderInt("R", &input_r, 0, 255);
