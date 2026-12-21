@@ -113,6 +113,14 @@ void texture_update(GLuint tex, const uint8_t* rgba, int width, int height)
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
 }
 
+static
+auto clamp8(int v) -> u8
+{
+    if (v < 0) return 0;
+    if (v > 255) return 255;
+    return (u8)v;
+}
+
 // Main code
 int main(int argc, char** argv)
 {
@@ -210,6 +218,7 @@ int main(int argc, char** argv)
         img_tex = texture_create(img_w, img_h);
     }
     bool img_negate = false;
+    int img_brightness = 0;
 
     // Main loop
     while (!glfwWindowShouldClose(window))
@@ -256,25 +265,37 @@ int main(int argc, char** argv)
             ImGui::Begin("image");
 
             ImGui::Checkbox("Negate", &img_negate);
+            ImGui::InputInt("Brightness", &img_brightness);
 
             if (img_negate) {
                 for (int y = 0; y < img_h; y++) {
                     u8* src = img_src + y * img_stride;
                     u8* dst = img_dst + y * img_stride;
                     for (int x = 0; x < img_w; x++) {
-                        dst[0] = (u8)(255 - src[0]);
-                        dst[1] = (u8)(255 - src[1]);
-                        dst[2] = (u8)(255 - src[2]);
-                        dst[3] = src[0];
+                        dst[0] = clamp8(255 - src[0] + img_brightness);
+                        dst[1] = clamp8(255 - src[1] + img_brightness);
+                        dst[2] = clamp8(255 - src[2] + img_brightness);
+                        dst[3] = src[3];
                         src += 4;
                         dst += 4;
                     }
                 }
-
-                texture_update(img_tex, img_dst, img_w, img_h);
             } else {
-                texture_update(img_tex, img_src, img_w, img_h);
+                for (int y = 0; y < img_h; y++) {
+                    u8* src = img_src + y * img_stride;
+                    u8* dst = img_dst + y * img_stride;
+                    for (int x = 0; x < img_w; x++) {
+                        dst[0] = clamp8(src[0] + img_brightness);
+                        dst[1] = clamp8(src[1] + img_brightness);
+                        dst[2] = clamp8(src[2] + img_brightness);
+                        dst[3] = src[3];
+                        src += 4;
+                        dst += 4;
+                    }
+                }
             }
+
+            texture_update(img_tex, img_dst, img_w, img_h);
 
             ImGui::Image((ImTextureID)(intptr_t)img_tex, ImVec2(img_w, img_h));
 
