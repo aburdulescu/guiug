@@ -27,7 +27,6 @@
 
 #include <GLFW/glfw3.h> // Will drag system OpenGL headers
 
-#define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
 using u8  = uint8_t;
