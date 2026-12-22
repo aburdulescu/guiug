@@ -211,7 +211,7 @@ int main(int argc, char** argv)
     if (img_file) {
         img_src = stbi_load(img_file, &img_w, &img_h, &img_n, 0);
 
-        printf("img_src=%p, img_w=%d, img_h=%d, img_n=%d\n", img_src, img_w, img_h, img_n);
+        printf("img_src %p img_w %d img_h %d img_n %d\n", img_src, img_w, img_h, img_n);
 
         assert(img_src);
         assert(img_n >= 3); // must be RGB or RGBA
