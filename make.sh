@@ -36,6 +36,10 @@ cd build
 
 set -x
 
-/usr/bin/time c++ -c $IMGUI_DIR/imgui.cpp $IMGUI_DIR/imgui_widgets.cpp $IMGUI_DIR/imgui_draw.cpp $IMGUI_DIR/imgui_tables.cpp $IMGUI_DIR/imgui_demo.cpp $IMGUI_DIR/backends/imgui_impl_glfw.cpp $IMGUI_DIR/backends/imgui_impl_opengl3.cpp $FLAGS $INCS
+if [ ! -e libimgui.a ]
+then
+   /usr/bin/time c++ -c $IMGUI_DIR/imgui.cpp $IMGUI_DIR/imgui_widgets.cpp $IMGUI_DIR/imgui_draw.cpp $IMGUI_DIR/imgui_tables.cpp $IMGUI_DIR/imgui_demo.cpp $IMGUI_DIR/backends/imgui_impl_glfw.cpp $IMGUI_DIR/backends/imgui_impl_opengl3.cpp $FLAGS $INCS
+   /usr/bin/time ar rcs libimgui.a imgui*.o
+fi
 /usr/bin/time c++ -c ../guiug.cpp $FLAGS $INCS
-/usr/bin/time c++ -o guiug *.o $FLAGS $INCS -L /opt/homebrew/lib -framework OpenGL -framework Cocoa -framework IOKit -framework CoreVideo -lglfw
+/usr/bin/time c++ -o guiug guiug.o libimgui.a -L /opt/homebrew/lib -framework OpenGL -framework Cocoa -framework IOKit -framework CoreVideo -lglfw
