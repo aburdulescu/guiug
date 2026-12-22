@@ -209,12 +209,40 @@ int main(int argc, char** argv)
     u8* img_dst = nullptr;
     GLuint img_tex = 0;
     if (img_file) {
-        // force RGBA
-        img_src = stbi_load(img_file, &img_w, &img_h, &img_n, 4);
+        img_src = stbi_load(img_file, &img_w, &img_h, &img_n, 0);
+
+        printf("img_src=%p, img_w=%d, img_h=%d, img_n=%d\n", img_src, img_w, img_h, img_n);
+
         assert(img_src);
-        assert(img_n == 4);
+        assert(img_n >= 3); // must be RGB or RGBA
+
         img_stride = img_w * img_n;
-        img_dst = (u8*)malloc(img_w * img_h * img_n);
+
+        // convert to RGBA
+        if (img_n == 3) {
+            img_n = 4;
+            img_stride = img_w * img_n;
+
+            u8* old = img_src;
+
+            img_src = (u8*)malloc(img_stride * img_h);
+
+            u8* rgb = old;
+            u8* row = img_src;
+            for (int y = 0; y < img_h; y++) {
+                u32* px = (u32*)row;
+                for (int x = 0; x < img_w; x++) {
+                    *px++ = (255u << 24) | ((u32)rgb[2] << 16) | ((u32)rgb[1] << 8) | (u32)rgb[0];
+                    rgb += 3;
+                }
+                row += img_stride;
+            }
+
+            stbi_image_free(old);
+        }
+
+        img_dst = (u8*)malloc(img_stride * img_h);
+
         img_tex = texture_create(img_w, img_h);
     }
     bool img_negate = false;
@@ -238,13 +266,65 @@ int main(int argc, char** argv)
 
         ImGui::ShowDemoWindow(&show_demo);
 
+        if (img_src)
         {
-            ImGui::Begin("debug");
-            ImGui::Text("%.3f ms/frame %.2f FPS", (double)(1000.0f / io.Framerate), (double)io.Framerate);
-            ImGui::End();
-        }
+            {
+                ImGui::Begin("control");
+                ImGui::Text("%.3f ms/frame %.2f FPS", (double)(1000.0f / io.Framerate), (double)io.Framerate);
+                ImGui::Checkbox("Negate", &img_negate);
+                ImGui::Checkbox("Greyscale", &img_greyscale);
+                ImGui::InputInt("Brightness", &img_brightness);
+                ImGui::End();
+            }
 
-        {
+            ImGui::Begin("image");
+
+            memcpy(img_dst, img_src, img_stride * img_h);
+
+            if (img_negate) {
+                for (int y = 0; y < img_h; y++) {
+                    u8* dst = img_dst + y * img_stride;
+                    for (int x = 0; x < img_w; x++) {
+                        dst[0] = clamp8(255 - dst[0]);
+                        dst[1] = clamp8(255 - dst[1]);
+                        dst[2] = clamp8(255 - dst[2]);
+                        dst += 4;
+                    }
+                }
+            }
+
+            if (img_greyscale) {
+                for (int y = 0; y < img_h; y++) {
+                    u8* dst = img_dst + y * img_stride;
+                    for (int x = 0; x < img_w; x++) {
+                        u8 v = clamp8(0.2126*dst[0] + 0.7152*dst[1] + 0.0722*dst[2]);
+                        dst[0] = v;
+                        dst[1] = v;
+                        dst[2] = v;
+                        dst += 4;
+                    }
+                }
+            }
+
+            // brightness
+            {
+                for (int y = 0; y < img_h; y++) {
+                    u8* dst = img_dst + y * img_stride;
+                    for (int x = 0; x < img_w; x++) {
+                        dst[0] = clamp8(dst[0] + img_brightness);
+                        dst[1] = clamp8(dst[1] + img_brightness);
+                        dst[2] = clamp8(dst[2] + img_brightness);
+                        dst += 4;
+                    }
+                }
+            }
+
+            texture_update(img_tex, img_dst, img_w, img_h);
+
+            ImGui::Image((ImTextureID)(intptr_t)img_tex, ImVec2(img_w, img_h));
+
+            ImGui::End();
+        } else {
             ImGui::Begin("sample");
 
             ImGui::SliderInt("R", &input_r, 0, 255);
@@ -263,63 +343,6 @@ int main(int argc, char** argv)
             texture_update(texture, buf, w, h);
 
             ImGui::Image((ImTextureID)(intptr_t)texture, ImVec2(w, h));
-
-            ImGui::End();
-        }
-
-        if (img_src)
-        {
-            ImGui::Begin("image");
-
-            ImGui::Checkbox("Negate", &img_negate);
-            ImGui::Checkbox("Greyscale", &img_greyscale);
-            ImGui::InputInt("Brightness", &img_brightness);
-
-            if (img_negate) {
-                for (int y = 0; y < img_h; y++) {
-                    u8* src = img_src + y * img_stride;
-                    u8* dst = img_dst + y * img_stride;
-                    for (int x = 0; x < img_w; x++) {
-                        dst[0] = clamp8(255 - src[0] + img_brightness);
-                        dst[1] = clamp8(255 - src[1] + img_brightness);
-                        dst[2] = clamp8(255 - src[2] + img_brightness);
-                        dst[3] = src[3];
-                        src += 4;
-                        dst += 4;
-                    }
-                }
-            } else if (img_greyscale) {
-                for (int y = 0; y < img_h; y++) {
-                    u8* src = img_src + y * img_stride;
-                    u8* dst = img_dst + y * img_stride;
-                    for (int x = 0; x < img_w; x++) {
-                        u8 v = clamp8(0.2126*src[0] + 0.7152*src[1] + 0.7220*src[2] + img_brightness);
-                        dst[0] = v;
-                        dst[1] = v;
-                        dst[2] = v;
-                        dst[3] = src[3];
-                        src += 4;
-                        dst += 4;
-                    }
-                }
-            } else {
-                for (int y = 0; y < img_h; y++) {
-                    u8* src = img_src + y * img_stride;
-                    u8* dst = img_dst + y * img_stride;
-                    for (int x = 0; x < img_w; x++) {
-                        dst[0] = clamp8(src[0] + img_brightness);
-                        dst[1] = clamp8(src[1] + img_brightness);
-                        dst[2] = clamp8(src[2] + img_brightness);
-                        dst[3] = src[3];
-                        src += 4;
-                        dst += 4;
-                    }
-                }
-            }
-
-            texture_update(img_tex, img_dst, img_w, img_h);
-
-            ImGui::Image((ImTextureID)(intptr_t)img_tex, ImVec2(img_w, img_h));
 
             ImGui::End();
         }
