@@ -248,6 +248,9 @@ int main(int argc, char** argv)
     bool img_negate = false;
     bool img_greyscale = false;
     int img_brightness = 0;
+    bool img_enable_r = true;
+    bool img_enable_g = true;
+    bool img_enable_b = true;
 
     // Main loop
     while (!glfwWindowShouldClose(window))
@@ -271,6 +274,9 @@ int main(int argc, char** argv)
             {
                 ImGui::Begin("control");
                 ImGui::Text("%.3f ms/frame %.2f FPS", (double)(1000.0f / io.Framerate), (double)io.Framerate);
+                ImGui::Checkbox("R", &img_enable_r);
+                ImGui::Checkbox("G", &img_enable_g);
+                ImGui::Checkbox("B", &img_enable_b);
                 ImGui::Checkbox("Negate", &img_negate);
                 ImGui::Checkbox("Greyscale", &img_greyscale);
                 ImGui::InputInt("Brightness", &img_brightness);
@@ -314,6 +320,19 @@ int main(int argc, char** argv)
                         dst[0] = clamp8(dst[0] + img_brightness);
                         dst[1] = clamp8(dst[1] + img_brightness);
                         dst[2] = clamp8(dst[2] + img_brightness);
+                        dst += 4;
+                    }
+                }
+            }
+
+            if (not img_enable_r or not img_enable_g or not img_enable_b)
+            {
+                for (int y = 0; y < img_h; y++) {
+                    u8* dst = img_dst + y * img_stride;
+                    for (int x = 0; x < img_w; x++) {
+                        if (not img_enable_r) dst[0] = 0;
+                        if (not img_enable_g) dst[1] = 0;
+                        if (not img_enable_b) dst[2] = 0;
                         dst += 4;
                     }
                 }
