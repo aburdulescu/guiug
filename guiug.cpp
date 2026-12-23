@@ -1,12 +1,3 @@
-// Dear ImGui: standalone example application for GLFW + OpenGL 3, using programmable pipeline
-// (GLFW is a cross-platform general purpose library for handling windows, inputs, OpenGL/Vulkan/Metal graphics context creation, etc.)
-
-// Learn about Dear ImGui:
-// - FAQ                  https://dearimgui.com/faq
-// - Getting Started      https://dearimgui.com/getting-started
-// - Documentation        https://dearimgui.com/docs (same as your local docs/ folder).
-// - Introduction, links and more at the top of imgui.cpp
-
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,10 +13,10 @@
 
 #define GL_SILENCE_DEPRECATION
 #if defined(IMGUI_IMPL_OPENGL_ES2)
-#include <GLES2/gl2.h>
+//#include <GLES2/gl2.h>
 #endif
 
-#include <GLFW/glfw3.h> // Will drag system OpenGL headers
+#include <GLFW/glfw3.h>
 
 #include "stb_image.h"
 
@@ -39,56 +30,13 @@ using i32 = int32_t;
 using i64 = int64_t;
 
 static
-void glfw_error_callback(int error, const char* description)
+auto glfw_error_callback(int error, const char* description) -> void
 {
     fprintf(stderr, "GLFW Error %d: %s\n", error, description);
 }
 
-// Growable array of plain data. T must be trivially copyable: realloc moves the bytes.
-template <typename T>
-struct Array {
-    static_assert(std::is_trivially_copyable_v<T>, "Array holds plain data only");
-
-    T* ptr{};
-    size_t len{};
-    size_t cap{};
-
-    auto init(size_t capacity) -> void {
-        ptr = (T*)realloc(ptr, capacity * sizeof(T));
-        len = 0;
-        cap = capacity;
-    }
-
-    auto deinit() -> void {
-        free(ptr);
-        ptr = nullptr;
-        len = 0;
-        cap = 0;
-    }
-
-    auto append(T v) -> void {
-        if (len >= cap) {
-            cap = (cap == 0) ? 1 : cap * 2;
-            ptr = (T*)realloc(ptr, cap * sizeof(T));
-        }
-        ptr[len] = v;
-        len += 1;
-    }
-
-    auto at(size_t i) -> T& {
-        assert(i < len);
-        return ptr[i];
-    }
-
-    auto front() -> T& { assert(len > 0); return at(0); }
-    auto back() -> T& { assert(len > 0); return at(len-1); }
-
-    auto begin() -> T* { return ptr; }
-    auto end() -> T* { return ptr + len; }
-};
-
 static
-GLuint texture_create(int width, int height)
+auto texture_create(int width, int height) -> GLuint
 {
     GLuint tex = 0;
     glGenTextures(1, &tex); // ask the GPU for a texture id
@@ -105,7 +53,7 @@ GLuint texture_create(int width, int height)
 }
 
 static
-void texture_update(GLuint tex, const uint8_t* rgba, int width, int height)
+auto texture_update(GLuint tex, const uint8_t* rgba, int width, int height) -> void
 {
     glBindTexture(GL_TEXTURE_2D, tex);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1); // rows are tightly packed
@@ -120,8 +68,7 @@ auto clamp8(int v) -> u8
     return (u8)v;
 }
 
-// Main code
-int main(int argc, char** argv)
+auto main(int argc, char** argv) -> int
 {
     const char* img_file = nullptr;
     if (argc > 1) {
@@ -131,31 +78,10 @@ int main(int argc, char** argv)
     glfwSetErrorCallback(glfw_error_callback);
     if (!glfwInit()) return 1;
 
-    // Select GL version + let the backend select a GLSL version
-    const char* glsl_version = nullptr;
-#if defined(IMGUI_IMPL_OPENGL_ES2)
-    // GL ES 2.0 + GLSL 100 (WebGL 1.0)
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
-    glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_ES_API);
-#elif defined(IMGUI_IMPL_OPENGL_ES3)
-    // GL ES 3.0 + GLSL 300 es (WebGL 2.0)
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
-    glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_ES_API);
-#elif defined(__APPLE__)
-    // GL 3.2 + generally GLSL 150
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2);
-    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);  // 3.2+ only
-    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);            // Required on Mac
-#else
-    // GL 3.0 + generally GLSL 130
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
-    //glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);  // 3.2+ only
-    //glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);            // 3.0+ only
-#endif
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE); // Required on Mac
 
     // Create window with graphics context
     float main_scale = ImGui_ImplGlfw_GetContentScaleForMonitor(glfwGetPrimaryMonitor()); // Valid on GLFW 3.3+ only
@@ -168,15 +94,12 @@ int main(int argc, char** argv)
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
-    (void)io;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;     // Enable Keyboard Controls
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;      // Enable Gamepad Controls
 
     // Setup Dear ImGui style
     ImGuiStyle& style = ImGui::GetStyle();
     ImGui::StyleColorsDark();
-    //ImGui::StyleColorsLight();
-    //style.FontSizeBase = 16.0f;           // Default to 13.0f when unspecified, which allows crisp legacy font for non-4K screens.
+    style.FontSizeBase = 13.0f;
     style.FrameRounding = 3.0f;
     style.GrabRounding = 3.0f;
 
@@ -184,10 +107,12 @@ int main(int argc, char** argv)
     style.ScaleAllSizes(main_scale);
     style.FontScaleDpi = main_scale;
 
+    // Select GL version + let the backend select a GLSL version
+    const char* glsl_version = nullptr;
+
     // Setup Platform/Renderer backends
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init(glsl_version);
-
 
     // Our state
     constexpr int w = 1000;
@@ -241,7 +166,6 @@ int main(int argc, char** argv)
         }
 
         img_dst = (u8*)malloc(img_stride * img_h);
-
         img_tex = texture_create(img_w, img_h);
     }
     bool img_negate = false;
@@ -251,7 +175,6 @@ int main(int argc, char** argv)
     bool img_enable_g = true;
     bool img_enable_b = true;
 
-    // Main loop
     while (!glfwWindowShouldClose(window))
     {
         glfwPollEvents();
