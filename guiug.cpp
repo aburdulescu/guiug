@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include <string.h>
 #include <inttypes.h>
+#include <math.h>
 
 #include <type_traits>
 
@@ -65,6 +66,28 @@ auto clamp8(int v) -> u8
     return (u8)v;
 }
 
+// example for radius=2, 'x' marks the center (cx, cy):
+//
+// #####
+// #####
+// ##x##
+// #####
+// #####
+//
+auto draw_square(u8* buf, int w, int h, int cx, int cy, int radius) -> void
+{
+    constexpr u32 color = 0xff000000; // black
+    const int stride = w * 4;
+    for (int y = cy - radius; y <= cy + radius; y++) {
+        if (y < 0 or y >= h) continue;
+        for (int x = cx - radius; x <= cx + radius; x++) {
+            if (x < 0 or x >= w) continue;
+            u32* row = (u32*)(buf + y * stride);
+            row[x] = color;
+        }
+    }
+};
+
 auto main(int argc, char** argv) -> int
 {
     const char* img_file = nullptr;
@@ -115,6 +138,7 @@ auto main(int argc, char** argv) -> int
     bool show_demo = true;
 
     int radius = 5;
+    ImVec2 last_mouse = {};
 
     constexpr int w = 1000;
     constexpr int h = 700;
@@ -276,21 +300,24 @@ auto main(int argc, char** argv) -> int
             ImGui::InvisibleButton("canvas", ImVec2(w, h));
 
             if (ImGui::IsItemActive()) {
-                const ImVec2 mouse = io.MousePos;
+                const ImVec2 mouse = {io.MousePos.x - origin.x, io.MousePos.y - origin.y};
+                if (ImGui::IsItemActivated()) last_mouse = mouse; // for first frame
 
-                const int cx = (int)(mouse.x - origin.x);
-                const int cy = (int)(mouse.y - origin.y);
+                const float dx = mouse.x - last_mouse.x;
+                const float dy = mouse.y - last_mouse.y;
 
-                constexpr u32 color = 0xff000000; // black;
+                const int steps = (int)fmaxf(fabsf(dx), fabsf(dy)) + 1;
 
-                for (int y = cy - radius; y <= cy + radius; y++) {
-                    if (y < 0 or y >= h) continue;
-                    for (int x = cx - radius; x <= cx + radius; x++) {
-                        if (x < 0 or x >= w) continue;
-                        u32* row = (u32*)(buf_ptr + y * stride);
-                        row[x] = color;
-                    }
+                for (int i = 0; i <= steps; i++) {
+                    const float t = (float)i / (float)steps;
+
+                    const int cx = (int)(last_mouse.x + dx*t);
+                    const int cy = (int)(last_mouse.y + dy*t);
+
+                    draw_square(buf_ptr, w, h, cx, cy, radius);
                 }
+
+                last_mouse = mouse;
             }
 
             texture_update(texture, buf_ptr, w, h);
