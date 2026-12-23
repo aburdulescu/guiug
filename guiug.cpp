@@ -117,13 +117,14 @@ auto main(int argc, char** argv) -> int
     // Our state
     bool show_demo = true;
 
-    int radius = 0;
+    int radius = 5;
 
     constexpr int w = 1000;
     constexpr int h = 700;
     constexpr int stride = w * 4;
-    u8* buf = (u8*)malloc(stride * h);
-    memset(buf, 255, stride *h);
+    constexpr int buf_len = stride * h;
+    u8* buf_ptr = (u8*)malloc(buf_len);
+    memset(buf_ptr, 255, buf_len);
     GLuint texture = texture_create(w, h);
 
     int img_w = 0;
@@ -272,7 +273,7 @@ auto main(int argc, char** argv) -> int
             ImGui::InputInt("Radius", &radius);
             if (radius < 0) radius = 0;
 
-            if (ImGui::Button("Clear")) memset(buf, 255, stride * h);
+            if (ImGui::Button("Clear")) memset(buf_ptr, 255, buf_len);
 
             const ImVec2 origin = ImGui::GetCursorScreenPos();
             ImGui::InvisibleButton("canvas", ImVec2(w, h));
@@ -283,19 +284,19 @@ auto main(int argc, char** argv) -> int
                 const int cx = (int)(mouse.x - origin.x);
                 const int cy = (int)(mouse.y - origin.y);
 
-                constexpr u32 color = (255u<<8) | 0; // black;
+                constexpr u32 color = 0xff000000; // black;
 
                 for (int y = cy - radius; y <= cy + radius; y++) {
                     if (y < 0 or y >= h) continue;
                     for (int x = cx - radius; x <= cx + radius; x++) {
                         if (x < 0 or x >= w) continue;
-                        u32* row = (u32*)(buf + y * stride);
+                        u32* row = (u32*)(buf_ptr + y * stride);
                         row[x] = color;
                     }
                 }
             }
 
-            texture_update(texture, buf, w, h);
+            texture_update(texture, buf_ptr, w, h);
 
             ImGui::GetWindowDrawList()->AddImage((ImTextureID)(intptr_t)texture, origin, ImVec2(origin.x + w, origin.y + h));
 
