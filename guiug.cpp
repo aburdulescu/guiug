@@ -85,7 +85,7 @@ auto main(int argc, char** argv) -> int
 
     // Create window with graphics context
     float main_scale = ImGui_ImplGlfw_GetContentScaleForMonitor(glfwGetPrimaryMonitor()); // Valid on GLFW 3.3+ only
-    GLFWwindow* window = glfwCreateWindow((int)(1280 * main_scale), (int)(1080 * main_scale), "guiug", nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow((int)(1200 * main_scale), (int)(1080 * main_scale), "guiug", nullptr, nullptr);
     if (window == nullptr) return 1;
     glfwMakeContextCurrent(window);
     glfwSwapInterval(1); // Enable vsync
@@ -115,14 +115,13 @@ auto main(int argc, char** argv) -> int
     ImGui_ImplOpenGL3_Init(glsl_version);
 
     // Our state
+    bool show_demo = true;
+
     constexpr int w = 1000;
     constexpr int h = 700;
     constexpr int stride = w * 4;
-    bool show_demo = true;
-    int input_r = 128;
-    int input_g = 0;
-    int input_b = 0;
     u8* buf = (u8*)malloc(stride * h);
+    memset(buf, 255, stride *h);
     GLuint texture = texture_create(w, h);
 
     int img_w = 0;
@@ -168,9 +167,9 @@ auto main(int argc, char** argv) -> int
         img_dst = (u8*)malloc(img_stride * img_h);
         img_tex = texture_create(img_w, img_h);
     }
+    int img_brightness = 0;
     bool img_negate = false;
     bool img_greyscale = false;
-    int img_brightness = 0;
     bool img_enable_r = true;
     bool img_enable_g = true;
     bool img_enable_b = true;
@@ -266,24 +265,34 @@ auto main(int argc, char** argv) -> int
 
             ImGui::End();
         } else {
-            ImGui::Begin("sample");
+            ImGui::Begin("draw");
 
-            ImGui::SliderInt("R", &input_r, 0, 255);
-            ImGui::SliderInt("G", &input_g, 0, 255);
-            ImGui::SliderInt("B", &input_b, 0, 255);
+            if (ImGui::Button("Clear")) memset(buf, 255, stride * h);
 
-            u8* row = buf;
-            for (int y = 0; y < h; y++) {
-                u32* px = (u32*)row;
-                for (int x = 0; x < w; x++) {
-                    *px++ = (255u << 24) | ((u32)input_b << 16) | ((u32)input_g << 8) | (u32)input_r;
+            const ImVec2 origin = ImGui::GetCursorScreenPos();
+            ImGui::InvisibleButton("canvas", ImVec2(w, h));
+
+            if (ImGui::IsItemActive()) {
+                const ImVec2 mouse = io.MousePos;
+                const ImVec2 pos = {mouse.x - origin.x, mouse.y - origin.y};
+
+                printf("%.1f %.1f\n", pos.x, pos.y);
+
+                constexpr int size = 10;
+
+                for (int y = (int)pos.y - size; y <= (int)pos.y + size; y++) {
+                    if (y < 0 or y >= h) continue;
+                    for (int x = (int)pos.x - size; x <= (int)pos.x + size; x++) {
+                        if (x < 0 or x >= w) continue;
+                        u32* row = (u32*)(buf + y * stride);
+                        row[x] = (255u<<8) | 0;
+                    }
                 }
-                row += stride;
             }
 
             texture_update(texture, buf, w, h);
 
-            ImGui::Image((ImTextureID)(intptr_t)texture, ImVec2(w, h));
+            ImGui::GetWindowDrawList()->AddImage((ImTextureID)(intptr_t)texture, origin, ImVec2(origin.x + w, origin.y + h));
 
             ImGui::End();
         }
