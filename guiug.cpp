@@ -117,6 +117,8 @@ auto main(int argc, char** argv) -> int
     // Our state
     bool show_demo = true;
 
+    int radius = 0;
+
     constexpr int w = 1000;
     constexpr int h = 700;
     constexpr int stride = w * 4;
@@ -267,6 +269,9 @@ auto main(int argc, char** argv) -> int
         } else {
             ImGui::Begin("draw");
 
+            ImGui::InputInt("Radius", &radius);
+            if (radius < 0) radius = 0;
+
             if (ImGui::Button("Clear")) memset(buf, 255, stride * h);
 
             const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -274,18 +279,18 @@ auto main(int argc, char** argv) -> int
 
             if (ImGui::IsItemActive()) {
                 const ImVec2 mouse = io.MousePos;
-                const ImVec2 pos = {mouse.x - origin.x, mouse.y - origin.y};
 
-                printf("%.1f %.1f\n", pos.x, pos.y);
+                const int cx = (int)(mouse.x - origin.x);
+                const int cy = (int)(mouse.y - origin.y);
 
-                constexpr int size = 10;
+                constexpr u32 color = (255u<<8) | 0; // black;
 
-                for (int y = (int)pos.y - size; y <= (int)pos.y + size; y++) {
+                for (int y = cy - radius; y <= cy + radius; y++) {
                     if (y < 0 or y >= h) continue;
-                    for (int x = (int)pos.x - size; x <= (int)pos.x + size; x++) {
+                    for (int x = cx - radius; x <= cx + radius; x++) {
                         if (x < 0 or x >= w) continue;
                         u32* row = (u32*)(buf + y * stride);
-                        row[x] = (255u<<8) | 0;
+                        row[x] = color;
                     }
                 }
             }
