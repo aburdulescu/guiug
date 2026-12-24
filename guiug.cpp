@@ -237,12 +237,17 @@ auto main(int argc, char** argv) -> int
 
     // Our state
     bool show_demo = true;
+
     ImVec4 color_pick = { 0.0f, 0.0f, 0.0f, 1.0f };
+
     int radius = 5;
+
     enum { BRUSH_SQUARE, BRUSH_CIRCLE };
     int brush_shape = BRUSH_SQUARE;
 
     ImVec2 last_mouse = {};
+
+    bool dirty = true;
 
     constexpr int w = 1000;
     constexpr int h = 700;
@@ -377,7 +382,10 @@ auto main(int argc, char** argv) -> int
             ImGui::SameLine();
             ImGui::RadioButton("Circle", &brush_shape, BRUSH_CIRCLE);
 
-            if (ImGui::Button("Clear")) memset(buf, 255, buf_len);
+            if (ImGui::Button("Clear")) {
+                memset(buf, 255, buf_len);
+                dirty = true;
+            }
 
             const ImVec2 origin = ImGui::GetCursorScreenPos();
             ImGui::InvisibleButton("canvas", ImVec2(w, h), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
@@ -411,9 +419,10 @@ auto main(int argc, char** argv) -> int
                         } break;
 
                         default: assert(false);
-
                         }
                     }
+
+                    dirty = true;
                 }
 
                 if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
@@ -426,15 +435,20 @@ auto main(int argc, char** argv) -> int
                         const u32 color_old = buf[my * w + mx];
 
                         flood_fill_4(&fill_stack, buf, w, h, mx, my, color, color_old);
-                        // TODO: fill_8
-                        // TODO: fill_scanline
+
+                        dirty = true;
+
+                        // TODO: try fill_scanline
                     }
                 }
 
                 last_mouse = mouse;
             }
 
-            texture_update(texture, (const u8*)buf, w, h);
+            if (dirty) {
+                texture_update(texture, (const u8*)buf, w, h);
+                dirty = false;
+            }
 
             ImGui::GetWindowDrawList()->AddImage((ImTextureID)(intptr_t)texture, origin, ImVec2(origin.x + w, origin.y + h));
 
