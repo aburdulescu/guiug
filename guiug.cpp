@@ -98,6 +98,33 @@ auto draw_square(u32* buf, int w, int h, int cx, int cy, int radius, u32 color) 
     }
 };
 
+// example for radius=2, 'x' marks the center (cx, cy):
+//
+// __#__
+// _###_
+// ##x##
+// _###_
+// __#__
+//
+auto draw_circle(u32* buf, int w, int h, int cx, int cy, int radius, u32 color) -> void
+{
+    const int x0 = cx - radius < 0 ? 0 : cx - radius;
+    const int x1 = cx + radius >= w ? w - 1 : cx + radius;
+    const int y0 = cy - radius < 0 ? 0 : cy - radius;
+    const int y1 = cy + radius >= h ? h - 1 : cy + radius;
+
+    for (int y = y0; y <= y1; y++) {
+        u32* row = buf + y * w;
+        for (int x = x0; x <= x1; x++) {
+            const int dx = x - cx;
+            const int dy = y - cy;
+            if (dx*dx + dy*dy <= radius*radius) {
+                row[x] = color;
+            }
+        }
+    }
+};
+
 struct StackInt {
     size_t cap{};
     size_t len{};
@@ -210,10 +237,11 @@ auto main(int argc, char** argv) -> int
 
     // Our state
     bool show_demo = true;
-
     ImVec4 color_pick = { 0.0f, 0.0f, 0.0f, 1.0f };
-
     int radius = 5;
+    enum { BRUSH_SQUARE, BRUSH_CIRCLE };
+    int brush_shape = BRUSH_SQUARE;
+
     ImVec2 last_mouse = {};
 
     constexpr int w = 1000;
@@ -346,6 +374,10 @@ auto main(int argc, char** argv) -> int
             ImGui::InputInt("Size", &radius);
             if (radius < 0) radius = 0;
 
+            ImGui::RadioButton("Square", &brush_shape, BRUSH_SQUARE);
+            ImGui::SameLine();
+            ImGui::RadioButton("Circle", &brush_shape, BRUSH_CIRCLE);
+
             if (ImGui::Button("Clear")) memset(buf, 255, buf_len);
 
             const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -369,7 +401,19 @@ auto main(int argc, char** argv) -> int
                         const int cx = (int)(last_mouse.x + dx*t);
                         const int cy = (int)(last_mouse.y + dy*t);
 
-                        draw_square(buf, w, h, cx, cy, radius, color);
+                        switch (brush_shape) {
+
+                        case BRUSH_SQUARE: {
+                            draw_square(buf, w, h, cx, cy, radius, color);
+                        } break;
+
+                        case BRUSH_CIRCLE: {
+                            draw_circle(buf, w, h, cx, cy, radius, color);
+                        } break;
+
+                        default: assert(false);
+
+                        }
                     }
                 }
 
