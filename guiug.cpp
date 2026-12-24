@@ -66,6 +66,16 @@ auto clamp8(int v) -> u8
     return (u8)v;
 }
 
+// Packs a colour so its bytes in memory are R, G, B, A (what GL_RGBA expects)
+static
+auto rgba_pack(u8 r, u8 g, u8 b, u8 a = 255u) -> u32
+{
+    const u8 bytes[4] = {r, g, b, a};
+    u32 color;
+    memcpy(&color, bytes, 4);
+    return color;
+}
+
 // example for radius=2, 'x' marks the center (cx, cy):
 //
 // #####
@@ -74,9 +84,8 @@ auto clamp8(int v) -> u8
 // #####
 // #####
 //
-auto draw_square(u8* buf, int w, int h, int cx, int cy, int radius) -> void
+auto draw_square(u8* buf, int w, int h, int cx, int cy, int radius, u32 color) -> void
 {
-    constexpr u32 color = 0xff000000; // black
     const int stride = w * 4;
 
     const int x0 = cx - radius < 0 ? 0 : cx - radius;
@@ -205,6 +214,8 @@ auto main(int argc, char** argv) -> int
     // Our state
     bool show_demo = true;
 
+    ImVec4 color_pick = { 0.0f, 0.0f, 0.0f, 1.0f };
+
     int radius = 5;
     ImVec2 last_mouse = {};
 
@@ -249,7 +260,7 @@ auto main(int argc, char** argv) -> int
             for (int y = 0; y < img_h; y++) {
                 u32* px = (u32*)row;
                 for (int x = 0; x < img_w; x++) {
-                    *px++ = (255u << 24) | ((u32)rgb[2] << 16) | ((u32)rgb[1] << 8) | (u32)rgb[0];
+                    *px++ = rgba_pack(rgb[0], rgb[1], rgb[2]);
                     rgb += 3;
                 }
                 row += img_stride;
@@ -361,7 +372,9 @@ auto main(int argc, char** argv) -> int
         } else {
             ImGui::Begin("draw");
 
-            ImGui::InputInt("Radius", &radius);
+            ImGui::ColorEdit3("Color", (float*)&color_pick);
+
+            ImGui::InputInt("Size", &radius);
             if (radius < 0) radius = 0;
 
             if (ImGui::Button("Clear")) memset(buf_ptr, 255, buf_len);
@@ -370,6 +383,8 @@ auto main(int argc, char** argv) -> int
             ImGui::InvisibleButton("canvas", ImVec2(w, h), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
 
             if (ImGui::IsItemActive()) {
+                const u32 color = ImGui::ColorConvertFloat4ToU32(color_pick);
+
                 const ImVec2 mouse = {io.MousePos.x - origin.x, io.MousePos.y - origin.y};
                 if (ImGui::IsItemActivated()) last_mouse = mouse; // for first frame
 
@@ -385,7 +400,7 @@ auto main(int argc, char** argv) -> int
                         const int cx = (int)(last_mouse.x + dx*t);
                         const int cy = (int)(last_mouse.y + dy*t);
 
-                        draw_square(buf_ptr, w, h, cx, cy, radius);
+                        draw_square(buf_ptr, w, h, cx, cy, radius, color);
                     }
                 }
 
@@ -398,10 +413,9 @@ auto main(int argc, char** argv) -> int
                     const int my = (int)mouse.y;
 
                     if (mx >= 0 and mx < w and my >= 0 and my < h) {
-                        constexpr u32 color_new = 0xff000080;
                         const u32 color_old = row[my * w + mx];
 
-                        flood_fill_4(&fill_stack, row, w, h, mx, my, color_new, color_old);
+                        flood_fill_4(&fill_stack, row, w, h, mx, my, color, color_old);
                         // TODO: fill_8
                         // TODO: fill_scanline
                     }
