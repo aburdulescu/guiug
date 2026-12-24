@@ -67,7 +67,6 @@ auto clamp8(int v) -> u8
 }
 
 // Packs a colour so its bytes in memory are R, G, B, A (what GL_RGBA expects)
-static
 auto rgba_pack(u8 r, u8 g, u8 b, u8 a = 255u) -> u32
 {
     const u8 bytes[4] = {r, g, b, a};
@@ -84,17 +83,15 @@ auto rgba_pack(u8 r, u8 g, u8 b, u8 a = 255u) -> u32
 // #####
 // #####
 //
-auto draw_square(u8* buf, int w, int h, int cx, int cy, int radius, u32 color) -> void
+auto draw_square(u32* buf, int w, int h, int cx, int cy, int radius, u32 color) -> void
 {
-    const int stride = w * 4;
-
     const int x0 = cx - radius < 0 ? 0 : cx - radius;
     const int x1 = cx + radius >= w ? w - 1 : cx + radius;
     const int y0 = cy - radius < 0 ? 0 : cy - radius;
     const int y1 = cy + radius >= h ? h - 1 : cy + radius;
 
     for (int y = y0; y <= y1; y++) {
-        u32* row = (u32*)(buf + y * stride);
+        u32* row = buf + y * w;
         for (int x = x0; x <= x1; x++) {
             row[x] = color;
         }
@@ -223,52 +220,24 @@ auto main(int argc, char** argv) -> int
     constexpr int h = 700;
     constexpr int stride = w * 4;
     constexpr int buf_len = stride * h;
-    u8* buf_ptr = (u8*)malloc(buf_len);
-    memset(buf_ptr, 255, buf_len);
+    u32* buf = (u32*)malloc(buf_len);
+    memset(buf, 255, buf_len);
     GLuint texture = texture_create(w, h);
 
     StackInt fill_stack = stack_int_init(w*h);
 
     int img_w = 0;
     int img_h = 0;
-    int img_n = 0;
     int img_stride = 0;
     u8* img_src = nullptr;
     u8* img_dst = nullptr;
     GLuint img_tex = 0;
     if (img_file) {
-        img_src = stbi_load(img_file, &img_w, &img_h, &img_n, 0);
-
+        int img_n = 0;
+        img_src = stbi_load(img_file, &img_w, &img_h, &img_n, 4);
         printf("img_src %p img_w %d img_h %d img_n %d\n", img_src, img_w, img_h, img_n);
-
         assert(img_src);
-        assert(img_n >= 3); // must be RGB or RGBA
-
-        img_stride = img_w * img_n;
-
-        // convert to RGBA
-        if (img_n == 3) {
-            img_n = 4;
-            img_stride = img_w * img_n;
-
-            u8* old = img_src;
-
-            img_src = (u8*)malloc(img_stride * img_h);
-
-            u8* rgb = old;
-            u8* row = img_src;
-            for (int y = 0; y < img_h; y++) {
-                u32* px = (u32*)row;
-                for (int x = 0; x < img_w; x++) {
-                    *px++ = rgba_pack(rgb[0], rgb[1], rgb[2]);
-                    rgb += 3;
-                }
-                row += img_stride;
-            }
-
-            stbi_image_free(old);
-        }
-
+        img_stride = img_w * 4;
         img_dst = (u8*)malloc(img_stride * img_h);
         img_tex = texture_create(img_w, img_h);
     }
@@ -377,7 +346,7 @@ auto main(int argc, char** argv) -> int
             ImGui::InputInt("Size", &radius);
             if (radius < 0) radius = 0;
 
-            if (ImGui::Button("Clear")) memset(buf_ptr, 255, buf_len);
+            if (ImGui::Button("Clear")) memset(buf, 255, buf_len);
 
             const ImVec2 origin = ImGui::GetCursorScreenPos();
             ImGui::InvisibleButton("canvas", ImVec2(w, h), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
@@ -400,22 +369,20 @@ auto main(int argc, char** argv) -> int
                         const int cx = (int)(last_mouse.x + dx*t);
                         const int cy = (int)(last_mouse.y + dy*t);
 
-                        draw_square(buf_ptr, w, h, cx, cy, radius, color);
+                        draw_square(buf, w, h, cx, cy, radius, color);
                     }
                 }
 
                 if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
                     fill_stack.len = 0;
 
-                    u32* row = (u32*)buf_ptr;
-
                     const int mx = (int)mouse.x;
                     const int my = (int)mouse.y;
 
                     if (mx >= 0 and mx < w and my >= 0 and my < h) {
-                        const u32 color_old = row[my * w + mx];
+                        const u32 color_old = buf[my * w + mx];
 
-                        flood_fill_4(&fill_stack, row, w, h, mx, my, color, color_old);
+                        flood_fill_4(&fill_stack, buf, w, h, mx, my, color, color_old);
                         // TODO: fill_8
                         // TODO: fill_scanline
                     }
@@ -424,7 +391,7 @@ auto main(int argc, char** argv) -> int
                 last_mouse = mouse;
             }
 
-            texture_update(texture, buf_ptr, w, h);
+            texture_update(texture, (const u8*)buf, w, h);
 
             ImGui::GetWindowDrawList()->AddImage((ImTextureID)(intptr_t)texture, origin, ImVec2(origin.x + w, origin.y + h));
 
