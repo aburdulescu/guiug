@@ -88,6 +88,70 @@ auto draw_square(u8* buf, int w, int h, int cx, int cy, int radius) -> void
     }
 };
 
+struct StackInt {
+    size_t cap{};
+    size_t len{};
+    int* ptr{};
+};
+
+static
+auto stack_int_init(size_t capacity) -> StackInt
+{
+    return {
+        .cap = capacity,
+        .len = 0,
+        .ptr = (int*)malloc(sizeof(int) * capacity),
+    };
+}
+
+static
+auto stack_int_push(StackInt* self, int v) -> void {
+    assert(self->cap > 0);
+    if (self->len >= self->cap) {
+        self->cap *= 2;
+        self->ptr = (int*)realloc(self->ptr, sizeof(int) * self->cap);
+    }
+    self->ptr[self->len] = v;
+    self->len += 1;
+}
+
+static
+auto stack_int_pop(StackInt* self, int* v) -> bool {
+    if (self->len == 0) return false;
+    *v = self->ptr[self->len-1];
+    self->len -= 1;
+    return true;
+}
+
+//4-way floodfill using stack instead of recursion
+static
+void flood_fill_4(StackInt* stack, u32* buf, int w, int h, int x, int y, u32 color_new, u32 color_old)
+{
+  if(color_new == color_old) return; // avoid infinite loop
+
+  static const int dx[4] = {0, 1, 0, -1}; // relative neighbor x coordinates
+  static const int dy[4] = {-1, 0, 1, 0}; // relative neighbor y coordinates
+
+  stack_int_push(stack, x);
+  stack_int_push(stack, y);
+
+  while (true)
+  {
+      if (not stack_int_pop(stack, &y)) break;
+      if (not stack_int_pop(stack, &x)) break;
+
+      buf[y * w + x] = color_new;
+      for(int i = 0; i < 4; i++) {
+          int nx = x + dx[i];
+          int ny = y + dy[i];
+          if(nx >= 0 && nx < w && ny >= 0 && ny < h && buf[ny * w + nx] == color_old) {
+              stack_int_push(stack, nx);
+              stack_int_push(stack, ny);
+          }
+      }
+  }
+}
+
 auto main(int argc, char** argv) -> int
 {
     const char* img_file = nullptr;
@@ -147,6 +211,8 @@ auto main(int argc, char** argv) -> int
     u8* buf_ptr = (u8*)malloc(buf_len);
     memset(buf_ptr, 255, buf_len);
     GLuint texture = texture_create(w, h);
+
+    StackInt fill_stack = stack_int_init(w*h);
 
     int img_w = 0;
     int img_h = 0;
@@ -297,24 +363,42 @@ auto main(int argc, char** argv) -> int
             if (ImGui::Button("Clear")) memset(buf_ptr, 255, buf_len);
 
             const ImVec2 origin = ImGui::GetCursorScreenPos();
-            ImGui::InvisibleButton("canvas", ImVec2(w, h));
+            ImGui::InvisibleButton("canvas", ImVec2(w, h), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
 
             if (ImGui::IsItemActive()) {
                 const ImVec2 mouse = {io.MousePos.x - origin.x, io.MousePos.y - origin.y};
                 if (ImGui::IsItemActivated()) last_mouse = mouse; // for first frame
 
-                const float dx = mouse.x - last_mouse.x;
-                const float dy = mouse.y - last_mouse.y;
+                if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                    const float dx = mouse.x - last_mouse.x;
+                    const float dy = mouse.y - last_mouse.y;
 
-                const int steps = (int)fmaxf(fabsf(dx), fabsf(dy)) + 1;
+                    const int steps = (int)fmaxf(fabsf(dx), fabsf(dy)) + 1;
 
-                for (int i = 0; i <= steps; i++) {
-                    const float t = (float)i / (float)steps;
+                    for (int i = 0; i <= steps; i++) {
+                        const float t = (float)i / (float)steps;
 
-                    const int cx = (int)(last_mouse.x + dx*t);
-                    const int cy = (int)(last_mouse.y + dy*t);
+                        const int cx = (int)(last_mouse.x + dx*t);
+                        const int cy = (int)(last_mouse.y + dy*t);
 
-                    draw_square(buf_ptr, w, h, cx, cy, radius);
+                        draw_square(buf_ptr, w, h, cx, cy, radius);
+                    }
+                }
+
+                if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+                    fill_stack.len = 0;
+
+                    u32* row = (u32*)buf_ptr;
+
+                    const int mx = (int)mouse.x;
+                    const int my = (int)mouse.y;
+
+                    constexpr u32 color_new = 0xff000080;
+                    const u32 color_old = row[my * w + mx];
+
+                    flood_fill_4(&fill_stack, row, w, h, mx, my, color_new, color_old);
+                    // TODO: fill_8
+                    // TODO: fill_scanline
                 }
 
                 last_mouse = mouse;
