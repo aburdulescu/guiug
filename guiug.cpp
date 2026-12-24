@@ -371,8 +371,7 @@ auto main(int argc, char** argv) -> int
 
             ImGui::ColorEdit3("Color", (float*)&color_pick);
 
-            ImGui::InputInt("Size", &radius);
-            if (radius < 0) radius = 0;
+            ImGui::SliderInt("Size", &radius, 0, 100, "%d", ImGuiSliderFlags_AlwaysClamp);
 
             ImGui::RadioButton("Square", &brush_shape, BRUSH_SQUARE);
             ImGui::SameLine();
