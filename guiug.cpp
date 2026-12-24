@@ -78,11 +78,15 @@ auto draw_square(u8* buf, int w, int h, int cx, int cy, int radius) -> void
 {
     constexpr u32 color = 0xff000000; // black
     const int stride = w * 4;
-    for (int y = cy - radius; y <= cy + radius; y++) {
-        if (y < 0 or y >= h) continue;
-        for (int x = cx - radius; x <= cx + radius; x++) {
-            if (x < 0 or x >= w) continue;
-            u32* row = (u32*)(buf + y * stride);
+
+    const int x0 = cx - radius < 0 ? 0 : cx - radius;
+    const int x1 = cx + radius >= w ? w - 1 : cx + radius;
+    const int y0 = cy - radius < 0 ? 0 : cy - radius;
+    const int y1 = cy + radius >= h ? h - 1 : cy + radius;
+
+    for (int y = y0; y <= y1; y++) {
+        u32* row = (u32*)(buf + y * stride);
+        for (int x = x0; x <= x1; x++) {
             row[x] = color;
         }
     }
@@ -393,12 +397,14 @@ auto main(int argc, char** argv) -> int
                     const int mx = (int)mouse.x;
                     const int my = (int)mouse.y;
 
-                    constexpr u32 color_new = 0xff000080;
-                    const u32 color_old = row[my * w + mx];
+                    if (mx >= 0 and mx < w and my >= 0 and my < h) {
+                        constexpr u32 color_new = 0xff000080;
+                        const u32 color_old = row[my * w + mx];
 
-                    flood_fill_4(&fill_stack, row, w, h, mx, my, color_new, color_old);
-                    // TODO: fill_8
-                    // TODO: fill_scanline
+                        flood_fill_4(&fill_stack, row, w, h, mx, my, color_new, color_old);
+                        // TODO: fill_8
+                        // TODO: fill_scanline
+                    }
                 }
 
                 last_mouse = mouse;
