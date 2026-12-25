@@ -160,33 +160,67 @@ auto stack_int_pop(StackInt* self, int* v) -> bool {
     return true;
 }
 
-//4-way floodfill using stack instead of recursion
 static
-void flood_fill_4(StackInt* stack, u32* buf, int w, int h, int x, int y, u32 color_new, u32 color_old)
+auto flood_fill_4(StackInt* stack, u32* buf, int w, int h, int x, int y, u32 color_new, u32 color_old) -> void
 {
-  if(color_new == color_old) return; // avoid infinite loop
+    if (color_new == color_old) return; // avoid infinite loop
 
-  static const int dx[4] = {0, 1, 0, -1}; // relative neighbor x coordinates
-  static const int dy[4] = {-1, 0, 1, 0}; // relative neighbor y coordinates
+    static const int dx[4] = {0, 1, 0, -1};
+    static const int dy[4] = {-1, 0, 1, 0};
 
-  stack_int_push(stack, x);
-  stack_int_push(stack, y);
+    buf[y * w + x] = color_new; // the first pixel
+    stack_int_push(stack, x);
+    stack_int_push(stack, y);
 
-  while (true)
-  {
-      if (not stack_int_pop(stack, &y)) break;
-      if (not stack_int_pop(stack, &x)) break;
+    while (stack_int_pop(stack, &y) and stack_int_pop(stack, &x)) {
+        for (int i = 0; i < 4; i++) {
+            const int nx = x + dx[i];
+            const int ny = y + dy[i];
+            if (nx < 0 or nx >= w or ny < 0 or ny >= h) continue;
+            if (buf[ny * w + nx] != color_old) continue;
 
-      buf[y * w + x] = color_new;
-      for(int i = 0; i < 4; i++) {
-          int nx = x + dx[i];
-          int ny = y + dy[i];
-          if(nx >= 0 && nx < w && ny >= 0 && ny < h && buf[ny * w + nx] == color_old) {
-              stack_int_push(stack, nx);
-              stack_int_push(stack, ny);
-          }
-      }
-  }
+            buf[ny * w + nx] = color_new;
+            stack_int_push(stack, nx);
+            stack_int_push(stack, ny);
+        }
+    }
+}
+
+static
+auto flood_fill_scanline(StackInt* stack, u32* buf, int w, int h, int x, int y, u32 color_new, u32 color_old) -> void
+{
+    if (color_new == color_old) return;
+
+    stack_int_push(stack, x);
+    stack_int_push(stack, y);
+
+    while (stack_int_pop(stack, &y) and stack_int_pop(stack, &x)) {
+        u32* row = buf + y * w;
+        if (row[x] != color_old) continue; // already filled by another run
+
+        while (x > 0 and row[x - 1] == color_old) x--; // go to the start of the run
+
+        bool in_above = false;
+        bool in_below = false;
+
+        for (; x < w and row[x] == color_old; x++) {
+            row[x] = color_new;
+
+            const bool above = y > 0 and row[x - w] == color_old;
+            if (above and not in_above) { // a new stretch begins here
+                stack_int_push(stack, x);
+                stack_int_push(stack, y - 1);
+            }
+            in_above = above;
+
+            const bool below = y < h - 1 and row[x + w] == color_old;
+            if (below and not in_below) {
+                stack_int_push(stack, x);
+                stack_int_push(stack, y + 1);
+            }
+            in_below = below;
+        }
+    }
 }
 
 auto main(int argc, char** argv) -> int
@@ -244,6 +278,8 @@ auto main(int argc, char** argv) -> int
 
     enum { BRUSH_SQUARE, BRUSH_CIRCLE };
     int brush_shape = BRUSH_SQUARE;
+
+    bool fast_fill = true;
 
     ImVec2 last_mouse = {};
 
@@ -381,6 +417,8 @@ auto main(int argc, char** argv) -> int
             ImGui::RadioButton("Square", &brush_shape, BRUSH_SQUARE);
             ImGui::SameLine();
             ImGui::RadioButton("Circle", &brush_shape, BRUSH_CIRCLE);
+            ImGui::SameLine();
+            ImGui::Checkbox("Fast fill", &fast_fill);
 
             if (ImGui::Button("Clear")) {
                 memset(buf, 255, buf_len);
@@ -434,7 +472,13 @@ auto main(int argc, char** argv) -> int
                     if (mx >= 0 and mx < w and my >= 0 and my < h) {
                         const u32 color_old = buf[my * w + mx];
 
-                        flood_fill_4(&fill_stack, buf, w, h, mx, my, color, color_old);
+                        double t0 = glfwGetTime();
+                        if (fast_fill) {
+                            flood_fill_scanline(&fill_stack, buf, w, h, mx, my, color, color_old);
+                        } else {
+                            flood_fill_4(&fill_stack, buf, w, h, mx, my, color, color_old);
+                        }
+                        printf("perf fill %f s\n", glfwGetTime() - t0);
 
                         dirty = true;
 
