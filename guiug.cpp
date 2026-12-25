@@ -66,14 +66,24 @@ auto clamp8(int v) -> u8
     return (u8)v;
 }
 
-// Packs a colour so its bytes in memory are R, G, B, A (what GL_RGBA expects)
-auto rgba_pack(u8 r, u8 g, u8 b, u8 a = 255u) -> u32
-{
-    const u8 bytes[4] = {r, g, b, a};
-    u32 color;
-    memcpy(&color, bytes, 4);
-    return color;
-}
+struct RGBA {
+    u8 r{0}, g{0}, b{0}, a{255u};
+
+    static
+    auto pack(RGBA self) -> u32 {
+        return self.a << 24 | self.b << 16 | self.g << 8 | self.r;
+    }
+
+    static
+    auto unpack(u32 v) -> RGBA {
+        RGBA self{};
+        self.r = (u8)(v);
+        self.g = (u8)(v>>8);
+        self.b = (u8)(v>>16);
+        self.a = (u8)(v>>24);
+        return self;
+    }
+};
 
 // example for radius=2, 'x' marks the center (cx, cy):
 //
@@ -270,6 +280,13 @@ auto main(int argc, char** argv) -> int
     ImGui_ImplOpenGL3_Init(glsl_version);
 
     // Our state
+    int brightness = 0;
+    bool negate = false;
+    bool greyscale = false;
+    bool enable_r = true;
+    bool enable_g = true;
+    bool enable_b = true;
+
     bool show_demo = true;
 
     ImVec4 color_pick = { 0.0f, 0.0f, 0.0f, 1.0f };
@@ -285,37 +302,45 @@ auto main(int argc, char** argv) -> int
 
     bool dirty = true;
 
-    constexpr int w = 1000;
-    constexpr int h = 700;
-    constexpr int stride = w * 4;
-    constexpr int buf_len = stride * h;
-    u32* buf = (u32*)malloc(buf_len);
-    memset(buf, 255, buf_len);
-    GLuint texture = texture_create(w, h);
 
-    StackInt fill_stack = stack_int_init(w*h);
+    int w = 1000;
+    int h = 700;
+    int stride = w * 4;
 
-    int img_w = 0;
-    int img_h = 0;
-    int img_stride = 0;
-    u8* img_src = nullptr;
-    u8* img_dst = nullptr;
-    GLuint img_tex = 0;
+    int buf_len = stride * h;
+
+    u32* buf_src = nullptr;
+    u32* buf_dst = nullptr;
+
+    GLuint tex = 0;
+    StackInt fill_stack{};
+
     if (img_file) {
+        int img_w = 0;
+        int img_h = 0;
         int img_n = 0;
-        img_src = stbi_load(img_file, &img_w, &img_h, &img_n, 4);
-        printf("img_src %p img_w %d img_h %d img_n %d\n", img_src, img_w, img_h, img_n);
-        assert(img_src);
-        img_stride = img_w * 4;
-        img_dst = (u8*)malloc(img_stride * img_h);
-        img_tex = texture_create(img_w, img_h);
+        buf_src = (u32*)stbi_load(img_file, &img_w, &img_h, &img_n, 4);
+        assert(buf_src);
+
+        printf("img_w %d img_h %d img_n %d\n", img_w, img_h, img_n);
+
+        w = img_w;
+        h = img_h;
+        stride = w * 4;
+        buf_len = stride * h;
+
+        buf_dst = (u32*)malloc(buf_len);
+    } else {
+        buf_src = (u32*)malloc(buf_len);
+        memset(buf_src, 255, buf_len);
+
+        buf_dst = (u32*)malloc(buf_len);
     }
-    int img_brightness = 0;
-    bool img_negate = false;
-    bool img_greyscale = false;
-    bool img_enable_r = true;
-    bool img_enable_g = true;
-    bool img_enable_b = true;
+
+    memcpy(buf_dst, buf_src, buf_len);
+
+    tex = texture_create(w, h);
+    fill_stack = stack_int_init(w * h);
 
     while (!glfwWindowShouldClose(window))
     {
@@ -333,85 +358,23 @@ auto main(int argc, char** argv) -> int
 
         ImGui::ShowDemoWindow(&show_demo);
 
-        if (img_src)
         {
-            {
-                ImGui::Begin("control");
-                ImGui::Text("%.3f ms/frame %.2f FPS", (double)(1000.0f / io.Framerate), (double)io.Framerate);
-                ImGui::Checkbox("R", &img_enable_r);
-                ImGui::Checkbox("G", &img_enable_g);
-                ImGui::Checkbox("B", &img_enable_b);
-                ImGui::Checkbox("Negate", &img_negate);
-                ImGui::Checkbox("Greyscale", &img_greyscale);
-                ImGui::InputInt("Brightness", &img_brightness);
-                ImGui::End();
-            }
-
-            ImGui::Begin("image");
-
-            memcpy(img_dst, img_src, img_stride * img_h);
-
-            if (img_negate) {
-                for (int y = 0; y < img_h; y++) {
-                    u8* dst = img_dst + y * img_stride;
-                    for (int x = 0; x < img_w; x++) {
-                        dst[0] = clamp8(255 - dst[0]);
-                        dst[1] = clamp8(255 - dst[1]);
-                        dst[2] = clamp8(255 - dst[2]);
-                        dst += 4;
-                    }
-                }
-            }
-
-            if (img_greyscale) {
-                for (int y = 0; y < img_h; y++) {
-                    u8* dst = img_dst + y * img_stride;
-                    for (int x = 0; x < img_w; x++) {
-                        u8 v = clamp8(0.2126*dst[0] + 0.7152*dst[1] + 0.0722*dst[2]);
-                        dst[0] = v;
-                        dst[1] = v;
-                        dst[2] = v;
-                        dst += 4;
-                    }
-                }
-            }
-
-            // brightness
-            {
-                for (int y = 0; y < img_h; y++) {
-                    u8* dst = img_dst + y * img_stride;
-                    for (int x = 0; x < img_w; x++) {
-                        dst[0] = clamp8(dst[0] + img_brightness);
-                        dst[1] = clamp8(dst[1] + img_brightness);
-                        dst[2] = clamp8(dst[2] + img_brightness);
-                        dst += 4;
-                    }
-                }
-            }
-
-            if (not img_enable_r or not img_enable_g or not img_enable_b)
-            {
-                for (int y = 0; y < img_h; y++) {
-                    u8* dst = img_dst + y * img_stride;
-                    for (int x = 0; x < img_w; x++) {
-                        if (not img_enable_r) dst[0] = 0;
-                        if (not img_enable_g) dst[1] = 0;
-                        if (not img_enable_b) dst[2] = 0;
-                        dst += 4;
-                    }
-                }
-            }
-
-            texture_update(img_tex, img_dst, img_w, img_h);
-
-            ImGui::Image((ImTextureID)(intptr_t)img_tex, ImVec2(img_w, img_h));
-
-            ImGui::End();
-        } else {
             ImGui::Begin("draw");
 
-            ImGui::ColorEdit3("Color", (float*)&color_pick);
+            ImGui::Text("%.3f ms/frame %.2f FPS", (double)(1000.0f / io.Framerate), (double)io.Framerate);
 
+            ImGui::Checkbox("R", &enable_r);
+            ImGui::SameLine();
+            ImGui::Checkbox("G", &enable_g);
+            ImGui::SameLine();
+            ImGui::Checkbox("B", &enable_b);
+            ImGui::SameLine();
+            ImGui::Checkbox("Negate", &negate);
+            ImGui::SameLine();
+            ImGui::Checkbox("Greyscale", &greyscale);
+            ImGui::InputInt("Brightness", &brightness);
+
+            ImGui::ColorEdit3("Color", (float*)&color_pick);
             ImGui::SliderInt("Size", &radius, 0, 100, "%d", ImGuiSliderFlags_AlwaysClamp);
 
             ImGui::RadioButton("Square", &brush_shape, BRUSH_SQUARE);
@@ -419,13 +382,81 @@ auto main(int argc, char** argv) -> int
             ImGui::RadioButton("Circle", &brush_shape, BRUSH_CIRCLE);
             ImGui::SameLine();
             ImGui::Checkbox("Fast fill", &fast_fill);
+            ImGui::SameLine();
 
             if (ImGui::Button("Clear")) {
-                memset(buf, 255, buf_len);
+                memcpy(buf_dst, buf_src, buf_len);
                 dirty = true;
             }
 
             const ImVec2 origin = ImGui::GetCursorScreenPos();
+
+            {
+
+                if (negate) {
+                    for (int y = 0; y < h; y++) {
+                        for (int x = 0; x < w; x++) {
+                            u32* px = buf_dst + y * w + x;
+                            RGBA rgba = RGBA::unpack(*px);
+                            rgba.r = clamp8(255 - rgba.r);
+                            rgba.g = clamp8(255 - rgba.g);
+                            rgba.b = clamp8(255 - rgba.b);
+                            *px = RGBA::pack(rgba);
+                        }
+                    }
+
+                    dirty = true;
+                }
+
+                if (greyscale) {
+                    for (int y = 0; y < h; y++) {
+                        for (int x = 0; x < w; x++) {
+                            u32* px = buf_dst + y * w + x;
+                            RGBA rgba = RGBA::unpack(*px);
+                            const u8 v = clamp8(0.2126*rgba.r + 0.7152*rgba.g + 0.0722*rgba.b);
+                            rgba.r = v;
+                            rgba.g = v;
+                            rgba.b = v;
+                            *px = RGBA::pack(rgba);
+                        }
+                    }
+
+                    dirty = true;
+                }
+
+                // brightness
+                {
+                    for (int y = 0; y < h; y++) {
+                        for (int x = 0; x < w; x++) {
+                            u32* px = buf_dst + y * w + x;
+                            RGBA rgba = RGBA::unpack(*px);
+                            rgba.r = clamp8(rgba.r + brightness);
+                            rgba.g = clamp8(rgba.g + brightness);
+                            rgba.b = clamp8(rgba.b + brightness);
+                            *px = RGBA::pack(rgba);
+                        }
+                    }
+
+                    dirty = true;
+                }
+
+                if (not enable_r or not enable_g or not enable_b)
+                {
+                    for (int y = 0; y < h; y++) {
+                        for (int x = 0; x < w; x++) {
+                            u32* px = buf_dst + y * w + x;
+                            RGBA rgba = RGBA::unpack(*px);
+                            if (not enable_r) rgba.r = 0;
+                            if (not enable_g) rgba.g = 0;
+                            if (not enable_b) rgba.b = 0;
+                            *px = RGBA::pack(rgba);
+                        }
+                    }
+
+                    dirty = true;
+                }
+            }
+
             ImGui::InvisibleButton("canvas", ImVec2(w, h), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
 
             if (ImGui::IsItemActive()) {
@@ -449,11 +480,11 @@ auto main(int argc, char** argv) -> int
                         switch (brush_shape) {
 
                         case BRUSH_SQUARE: {
-                            draw_square(buf, w, h, cx, cy, radius, color);
+                            draw_square(buf_dst, w, h, cx, cy, radius, color);
                         } break;
 
                         case BRUSH_CIRCLE: {
-                            draw_circle(buf, w, h, cx, cy, radius, color);
+                            draw_circle(buf_dst, w, h, cx, cy, radius, color);
                         } break;
 
                         default: assert(false);
@@ -470,12 +501,12 @@ auto main(int argc, char** argv) -> int
                     const int my = (int)mouse.y;
 
                     if (mx >= 0 and mx < w and my >= 0 and my < h) {
-                        const u32 color_old = buf[my * w + mx];
+                        const u32 color_old = buf_dst[my * w + mx];
 
                         if (fast_fill) {
-                            flood_fill_scanline(&fill_stack, buf, w, h, mx, my, color, color_old);
+                            flood_fill_scanline(&fill_stack, buf_dst, w, h, mx, my, color, color_old);
                         } else {
-                            flood_fill_4(&fill_stack, buf, w, h, mx, my, color, color_old);
+                            flood_fill_4(&fill_stack, buf_dst, w, h, mx, my, color, color_old);
                         }
 
                         dirty = true;
@@ -486,11 +517,11 @@ auto main(int argc, char** argv) -> int
             }
 
             if (dirty) {
-                texture_update(texture, (const u8*)buf, w, h);
+                texture_update(tex, (const u8*)buf_dst, w, h);
                 dirty = false;
             }
 
-            ImGui::GetWindowDrawList()->AddImage((ImTextureID)(intptr_t)texture, origin, ImVec2(origin.x + w, origin.y + h));
+            ImGui::GetWindowDrawList()->AddImage((ImTextureID)(intptr_t)tex, origin, ImVec2(origin.x + w, origin.y + h));
 
             ImGui::End();
         }
