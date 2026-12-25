@@ -68,22 +68,22 @@ auto clamp8(int v) -> u8
 
 struct RGBA {
     u8 r{0}, g{0}, b{0}, a{255u};
-
-    static
-    auto pack(RGBA self) -> u32 {
-        return self.a << 24 | self.b << 16 | self.g << 8 | self.r;
-    }
-
-    static
-    auto unpack(u32 v) -> RGBA {
-        RGBA self{};
-        self.r = (u8)(v);
-        self.g = (u8)(v>>8);
-        self.b = (u8)(v>>16);
-        self.a = (u8)(v>>24);
-        return self;
-    }
 };
+
+static
+auto rgba_pack(RGBA self) -> u32 {
+    return self.a << 24 | self.b << 16 | self.g << 8 | self.r;
+}
+
+static
+auto rgba_unpack(u32 v) -> RGBA {
+    RGBA self{};
+    self.r = (u8)(v);
+    self.g = (u8)(v>>8);
+    self.b = (u8)(v>>16);
+    self.a = (u8)(v>>24);
+    return self;
+}
 
 // example for radius=2, 'x' marks the center (cx, cy):
 //
@@ -397,11 +397,11 @@ auto main(int argc, char** argv) -> int
                     for (int y = 0; y < h; y++) {
                         for (int x = 0; x < w; x++) {
                             u32* px = buf_dst + y * w + x;
-                            RGBA rgba = RGBA::unpack(*px);
+                            RGBA rgba = rgba_unpack(*px);
                             rgba.r = clamp8(255 - rgba.r);
                             rgba.g = clamp8(255 - rgba.g);
                             rgba.b = clamp8(255 - rgba.b);
-                            *px = RGBA::pack(rgba);
+                            *px = rgba_pack(rgba);
                         }
                     }
 
@@ -412,12 +412,12 @@ auto main(int argc, char** argv) -> int
                     for (int y = 0; y < h; y++) {
                         for (int x = 0; x < w; x++) {
                             u32* px = buf_dst + y * w + x;
-                            RGBA rgba = RGBA::unpack(*px);
+                            RGBA rgba = rgba_unpack(*px);
                             const u8 v = clamp8(0.2126*rgba.r + 0.7152*rgba.g + 0.0722*rgba.b);
                             rgba.r = v;
                             rgba.g = v;
                             rgba.b = v;
-                            *px = RGBA::pack(rgba);
+                            *px = rgba_pack(rgba);
                         }
                     }
 
@@ -429,11 +429,11 @@ auto main(int argc, char** argv) -> int
                     for (int y = 0; y < h; y++) {
                         for (int x = 0; x < w; x++) {
                             u32* px = buf_dst + y * w + x;
-                            RGBA rgba = RGBA::unpack(*px);
+                            RGBA rgba = rgba_unpack(*px);
                             rgba.r = clamp8(rgba.r + brightness);
                             rgba.g = clamp8(rgba.g + brightness);
                             rgba.b = clamp8(rgba.b + brightness);
-                            *px = RGBA::pack(rgba);
+                            *px = rgba_pack(rgba);
                         }
                     }
 
@@ -445,11 +445,11 @@ auto main(int argc, char** argv) -> int
                     for (int y = 0; y < h; y++) {
                         for (int x = 0; x < w; x++) {
                             u32* px = buf_dst + y * w + x;
-                            RGBA rgba = RGBA::unpack(*px);
+                            RGBA rgba = rgba_unpack(*px);
                             if (not enable_r) rgba.r = 0;
                             if (not enable_g) rgba.g = 0;
                             if (not enable_b) rgba.b = 0;
-                            *px = RGBA::pack(rgba);
+                            *px = rgba_pack(rgba);
                         }
                     }
 
