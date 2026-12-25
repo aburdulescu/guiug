@@ -472,17 +472,13 @@ auto main(int argc, char** argv) -> int
                     if (mx >= 0 and mx < w and my >= 0 and my < h) {
                         const u32 color_old = buf[my * w + mx];
 
-                        double t0 = glfwGetTime();
                         if (fast_fill) {
                             flood_fill_scanline(&fill_stack, buf, w, h, mx, my, color, color_old);
                         } else {
                             flood_fill_4(&fill_stack, buf, w, h, mx, my, color, color_old);
                         }
-                        printf("perf fill %f s\n", glfwGetTime() - t0);
 
                         dirty = true;
-
-                        // TODO: try fill_scanline
                     }
                 }
 
