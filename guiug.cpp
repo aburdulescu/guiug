@@ -8,11 +8,11 @@
 #include <inttypes.h>
 #include <math.h>
 
+#include <GLFW/glfw3.h>
+
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
-
-#include <GLFW/glfw3.h>
 
 #include "stb_image.h"
 
@@ -26,14 +26,12 @@ using i32 = int32_t;
 using i64 = int64_t;
 
 static
-auto glfw_error_callback(int error, const char* description) -> void
-{
+auto glfw_error_callback(int error, const char* description) -> void {
     fprintf(stderr, "GLFW Error %d: %s\n", error, description);
 }
 
 static
-auto texture_create(int width, int height) -> GLuint
-{
+auto texture_create(int width, int height) -> GLuint {
     GLuint tex = 0;
     glGenTextures(1, &tex); // ask the GPU for a texture id
     glBindTexture(GL_TEXTURE_2D, tex); // "the next calls are about this texture"
@@ -49,16 +47,14 @@ auto texture_create(int width, int height) -> GLuint
 }
 
 static
-auto texture_update(GLuint tex, const uint8_t* rgba, int width, int height) -> void
-{
+auto texture_update(GLuint tex, const uint8_t* rgba, int width, int height) -> void {
     glBindTexture(GL_TEXTURE_2D, tex);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1); // rows are tightly packed
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
 }
 
 static
-auto clamp8(int v) -> u8
-{
+auto clamp8(int v) -> u8 {
     if (v < 0) return 0;
     if (v > 255) return 255;
     return (u8)v;
@@ -91,8 +87,7 @@ auto rgba_unpack(u32 v) -> RGBA {
 // #####
 // #####
 //
-auto draw_square(u32* buf, int w, int h, int cx, int cy, int radius, u32 color) -> void
-{
+auto draw_square(u32* buf, int w, int h, int cx, int cy, int radius, u32 color) -> void {
     const int x0 = cx - radius < 0 ? 0 : cx - radius;
     const int x1 = cx + radius >= w ? w - 1 : cx + radius;
     const int y0 = cy - radius < 0 ? 0 : cy - radius;
@@ -108,14 +103,13 @@ auto draw_square(u32* buf, int w, int h, int cx, int cy, int radius, u32 color) 
 
 // example for radius=2, 'x' marks the center (cx, cy):
 //
-// __#__
-// _###_
+//   #
+//  ###
 // ##x##
-// _###_
-// __#__
+//  ###
+//   #
 //
-auto draw_circle(u32* buf, int w, int h, int cx, int cy, int radius, u32 color) -> void
-{
+auto draw_circle(u32* buf, int w, int h, int cx, int cy, int radius, u32 color) -> void {
     const int x0 = cx - radius < 0 ? 0 : cx - radius;
     const int x1 = cx + radius >= w ? w - 1 : cx + radius;
     const int y0 = cy - radius < 0 ? 0 : cy - radius;
@@ -140,8 +134,7 @@ struct StackInt {
 };
 
 static
-auto stack_int_init(size_t capacity) -> StackInt
-{
+auto stack_int_init(size_t capacity) -> StackInt {
     return {
         .cap = capacity,
         .len = 0,
@@ -169,34 +162,7 @@ auto stack_int_pop(StackInt* self, int* v) -> bool {
 }
 
 static
-auto flood_fill_4(StackInt* stack, u32* buf, int w, int h, int x, int y, u32 color_new, u32 color_old) -> void
-{
-    if (color_new == color_old) return; // avoid infinite loop
-
-    static const int dx[4] = {0, 1, 0, -1};
-    static const int dy[4] = {-1, 0, 1, 0};
-
-    buf[y * w + x] = color_new; // the first pixel
-    stack_int_push(stack, x);
-    stack_int_push(stack, y);
-
-    while (stack_int_pop(stack, &y) and stack_int_pop(stack, &x)) {
-        for (int i = 0; i < 4; i++) {
-            const int nx = x + dx[i];
-            const int ny = y + dy[i];
-            if (nx < 0 or nx >= w or ny < 0 or ny >= h) continue;
-            if (buf[ny * w + nx] != color_old) continue;
-
-            buf[ny * w + nx] = color_new;
-            stack_int_push(stack, nx);
-            stack_int_push(stack, ny);
-        }
-    }
-}
-
-static
-auto flood_fill_scanline(StackInt* stack, u32* buf, int w, int h, int x, int y, u32 color_new, u32 color_old) -> void
-{
+auto flood_fill_scanline(StackInt* stack, u32* buf, int w, int h, int x, int y, u32 color_new, u32 color_old) -> void {
     if (color_new == color_old) return;
 
     stack_int_push(stack, x);
@@ -231,8 +197,7 @@ auto flood_fill_scanline(StackInt* stack, u32* buf, int w, int h, int x, int y, 
     }
 }
 
-auto main(int argc, char** argv) -> int
-{
+auto main(int argc, char** argv) -> int {
     const char* img_file = nullptr;
     if (argc > 1) {
         img_file = argv[1];
@@ -294,12 +259,9 @@ auto main(int argc, char** argv) -> int
     enum { BRUSH_SQUARE, BRUSH_CIRCLE };
     int brush_shape = BRUSH_SQUARE;
 
-    bool fast_fill = true;
-
     ImVec2 last_mouse = {};
 
     bool dirty = true;
-
 
     int w = 1000;
     int h = 700;
@@ -308,7 +270,8 @@ auto main(int argc, char** argv) -> int
     int buf_len = stride * h;
 
     u32* buf_src = nullptr;
-    u32* buf_dst = nullptr;
+    u32* buf_draw = nullptr;
+    u32* buf_view = nullptr;
 
     GLuint tex = 0;
     StackInt fill_stack{};
@@ -326,25 +289,22 @@ auto main(int argc, char** argv) -> int
         h = img_h;
         stride = w * 4;
         buf_len = stride * h;
-
-        buf_dst = (u32*)malloc(buf_len);
     } else {
         buf_src = (u32*)malloc(buf_len);
         memset(buf_src, 255, buf_len);
-
-        buf_dst = (u32*)malloc(buf_len);
     }
 
-    memcpy(buf_dst, buf_src, buf_len);
+    buf_draw = (u32*)malloc(buf_len);
+    buf_view = (u32*)malloc(buf_len);
+
+    memcpy(buf_draw, buf_src, buf_len);
 
     tex = texture_create(w, h);
     fill_stack = stack_int_init(w * h);
 
-    while (!glfwWindowShouldClose(window))
-    {
+    while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
-        if (glfwGetWindowAttrib(window, GLFW_ICONIFIED) != 0)
-        {
+        if (glfwGetWindowAttrib(window, GLFW_ICONIFIED) != 0) {
             ImGui_ImplGlfw_Sleep(10);
             continue;
         }
@@ -361,16 +321,16 @@ auto main(int argc, char** argv) -> int
 
             ImGui::Text("%.3f ms/frame %.2f FPS", (double)(1000.0f / io.Framerate), (double)io.Framerate);
 
-            ImGui::Checkbox("R", &enable_r);
+            if (ImGui::Checkbox("R", &enable_r)) dirty = true;
             ImGui::SameLine();
-            ImGui::Checkbox("G", &enable_g);
+            if (ImGui::Checkbox("G", &enable_g)) dirty = true;
             ImGui::SameLine();
-            ImGui::Checkbox("B", &enable_b);
+            if (ImGui::Checkbox("B", &enable_b)) dirty = true;
             ImGui::SameLine();
-            ImGui::Checkbox("Negate", &negate);
+            if (ImGui::Checkbox("Negate", &negate)) dirty = true;
             ImGui::SameLine();
-            ImGui::Checkbox("Greyscale", &greyscale);
-            ImGui::InputInt("Brightness", &brightness);
+            if (ImGui::Checkbox("Greyscale", &greyscale)) dirty = true;
+            if (ImGui::InputInt("Brightness", &brightness)) dirty = true;
 
             ImGui::ColorEdit3("Color", (float*)&color_pick);
             ImGui::SliderInt("Size", &radius, 0, 100, "%d", ImGuiSliderFlags_AlwaysClamp);
@@ -379,82 +339,13 @@ auto main(int argc, char** argv) -> int
             ImGui::SameLine();
             ImGui::RadioButton("Circle", &brush_shape, BRUSH_CIRCLE);
             ImGui::SameLine();
-            ImGui::Checkbox("Fast fill", &fast_fill);
-            ImGui::SameLine();
 
             if (ImGui::Button("Clear")) {
-                memcpy(buf_dst, buf_src, buf_len);
+                memcpy(buf_draw, buf_src, buf_len);
                 dirty = true;
             }
 
             const ImVec2 origin = ImGui::GetCursorScreenPos();
-
-            {
-
-                if (negate) {
-                    for (int y = 0; y < h; y++) {
-                        for (int x = 0; x < w; x++) {
-                            u32* px = buf_dst + y * w + x;
-                            RGBA rgba = rgba_unpack(*px);
-                            rgba.r = clamp8(255 - rgba.r);
-                            rgba.g = clamp8(255 - rgba.g);
-                            rgba.b = clamp8(255 - rgba.b);
-                            *px = rgba_pack(rgba);
-                        }
-                    }
-
-                    dirty = true;
-                }
-
-                if (greyscale) {
-                    for (int y = 0; y < h; y++) {
-                        for (int x = 0; x < w; x++) {
-                            u32* px = buf_dst + y * w + x;
-                            RGBA rgba = rgba_unpack(*px);
-                            const u8 v = clamp8(0.2126*rgba.r + 0.7152*rgba.g + 0.0722*rgba.b);
-                            rgba.r = v;
-                            rgba.g = v;
-                            rgba.b = v;
-                            *px = rgba_pack(rgba);
-                        }
-                    }
-
-                    dirty = true;
-                }
-
-                // brightness
-                {
-                    for (int y = 0; y < h; y++) {
-                        for (int x = 0; x < w; x++) {
-                            u32* px = buf_dst + y * w + x;
-                            RGBA rgba = rgba_unpack(*px);
-                            rgba.r = clamp8(rgba.r + brightness);
-                            rgba.g = clamp8(rgba.g + brightness);
-                            rgba.b = clamp8(rgba.b + brightness);
-                            *px = rgba_pack(rgba);
-                        }
-                    }
-
-                    dirty = true;
-                }
-
-                if (not enable_r or not enable_g or not enable_b)
-                {
-                    for (int y = 0; y < h; y++) {
-                        for (int x = 0; x < w; x++) {
-                            u32* px = buf_dst + y * w + x;
-                            RGBA rgba = rgba_unpack(*px);
-                            if (not enable_r) rgba.r = 0;
-                            if (not enable_g) rgba.g = 0;
-                            if (not enable_b) rgba.b = 0;
-                            *px = rgba_pack(rgba);
-                        }
-                    }
-
-                    dirty = true;
-                }
-            }
-
             ImGui::InvisibleButton("canvas", ImVec2(w, h), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
 
             if (ImGui::IsItemActive()) {
@@ -478,11 +369,11 @@ auto main(int argc, char** argv) -> int
                         switch (brush_shape) {
 
                         case BRUSH_SQUARE: {
-                            draw_square(buf_dst, w, h, cx, cy, radius, color);
+                            draw_square(buf_draw, w, h, cx, cy, radius, color);
                         } break;
 
                         case BRUSH_CIRCLE: {
-                            draw_circle(buf_dst, w, h, cx, cy, radius, color);
+                            draw_circle(buf_draw, w, h, cx, cy, radius, color);
                         } break;
 
                         default: assert(false);
@@ -499,14 +390,8 @@ auto main(int argc, char** argv) -> int
                     const int my = (int)mouse.y;
 
                     if (mx >= 0 and mx < w and my >= 0 and my < h) {
-                        const u32 color_old = buf_dst[my * w + mx];
-
-                        if (fast_fill) {
-                            flood_fill_scanline(&fill_stack, buf_dst, w, h, mx, my, color, color_old);
-                        } else {
-                            flood_fill_4(&fill_stack, buf_dst, w, h, mx, my, color, color_old);
-                        }
-
+                        const u32 color_old = buf_draw[my * w + mx];
+                        flood_fill_scanline(&fill_stack, buf_draw, w, h, mx, my, color, color_old);
                         dirty = true;
                     }
                 }
@@ -515,7 +400,62 @@ auto main(int argc, char** argv) -> int
             }
 
             if (dirty) {
-                texture_update(tex, (const u8*)buf_dst, w, h);
+                memcpy(buf_view, buf_draw, buf_len);
+
+                if (negate) {
+                    for (int y = 0; y < h; y++) {
+                        for (int x = 0; x < w; x++) {
+                            u32* px = buf_view + y * w + x;
+                            RGBA rgba = rgba_unpack(*px);
+                            rgba.r = clamp8(255 - rgba.r);
+                            rgba.g = clamp8(255 - rgba.g);
+                            rgba.b = clamp8(255 - rgba.b);
+                            *px = rgba_pack(rgba);
+                        }
+                    }
+                }
+
+                if (greyscale) {
+                    for (int y = 0; y < h; y++) {
+                        for (int x = 0; x < w; x++) {
+                            u32* px = buf_view + y * w + x;
+                            RGBA rgba = rgba_unpack(*px);
+                            const u8 v = clamp8(0.2126*rgba.r + 0.7152*rgba.g + 0.0722*rgba.b);
+                            rgba.r = v;
+                            rgba.g = v;
+                            rgba.b = v;
+                            *px = rgba_pack(rgba);
+                        }
+                    }
+                }
+
+                if (brightness != 0){
+                    for (int y = 0; y < h; y++) {
+                        for (int x = 0; x < w; x++) {
+                            u32* px = buf_view + y * w + x;
+                            RGBA rgba = rgba_unpack(*px);
+                            rgba.r = clamp8(rgba.r + brightness);
+                            rgba.g = clamp8(rgba.g + brightness);
+                            rgba.b = clamp8(rgba.b + brightness);
+                            *px = rgba_pack(rgba);
+                        }
+                    }
+                }
+
+                if (not enable_r or not enable_g or not enable_b) {
+                    for (int y = 0; y < h; y++) {
+                        for (int x = 0; x < w; x++) {
+                            u32* px = buf_view + y * w + x;
+                            RGBA rgba = rgba_unpack(*px);
+                            if (not enable_r) rgba.r = 0;
+                            if (not enable_g) rgba.g = 0;
+                            if (not enable_b) rgba.b = 0;
+                            *px = rgba_pack(rgba);
+                        }
+                    }
+                }
+
+                texture_update(tex, (const u8*)buf_view, w, h);
                 dirty = false;
             }
 
